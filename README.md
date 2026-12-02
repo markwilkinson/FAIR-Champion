@@ -12,6 +12,8 @@ FAIR Champion helps you **assess the FAIRness of digital objects** (datasets, me
 
 A public instance is available at **<https://w3id.org/FAIR-Champion>**, so you do not need to install anything to use it.
 
+FAIR Champion is described in the preprint [*A Framework for Transparent, Community-driven FAIRness Assessment and Assistance*](https://arxiv.org/abs/2612.01957) (arXiv:2612.01957). See [Citing FAIR Champion](#citing-fair-champion).
+
 ---
 
 ## Table of Contents
@@ -27,7 +29,8 @@ A public instance is available at **<https://w3id.org/FAIR-Champion>**, so you d
 4. [Using the API](#using-the-api)
 5. [Running your own instance](#running-your-own-instance)
 6. [Configuration](#configuration)
-7. [Acknowledgements](#acknowledgements)
+7. [Citing FAIR Champion](#citing-fair-champion)
+8. [Acknowledgements](#acknowledgements)
 
 ---
 
@@ -247,6 +250,30 @@ One optional, but recommended, variable:
 Algorithm identifiers include this base, so choose it once and keep it: changing it later gives the same algorithm a new identifier.
 
 Before 1.2.0 these were called `FDPINDEX_SPARQL` and `FDPINDEXPROXY` and fell back to the OSTrails servers when unset. Champion now stops at startup if it finds either old name, telling you the new one.
+
+## Citing FAIR Champion
+
+If you use FAIR Champion, please cite the preprint:
+
+> Garijo, D., González-Guardia, E., Alarcón-Moreno, P., Curiel Manzanas, S., Sansone, S.-A., Lister, A. L., Thurston, M., Granell, R., Gailani, P., Shepherdson, J., Tabima Romero, A., Miksa, T., Partridge, J., Gaignard, A., Huber, R., Pispiringas, L., Duyme, R., Papadopoulou, E., Moilanen, K., Steinhoff, W., Priddy, M., & Wilkinson, M. D. (2026). *A Framework for Transparent, Community-driven FAIRness Assessment and Assistance*. arXiv:2612.01957. <https://arxiv.org/abs/2612.01957>
+
+```bibtex
+@misc{garijo2026fairframework,
+  title         = {A Framework for Transparent, Community-driven FAIRness Assessment and Assistance},
+  author        = {Garijo, Daniel and Gonz{\'a}lez-Guardia, Esteban and Alarc{\'o}n-Moreno, Pablo and
+                   Curiel Manzanas, Sara and Sansone, Susanna-Assunta and Lister, Allyson L. and
+                   Thurston, Milo and Granell, Ramon and Gailani, Prakhyat and Shepherdson, John and
+                   Tabima Romero, Andres and Miksa, Tomasz and Partridge, Jason and Gaignard, Alban and
+                   Huber, Robert and Pispiringas, Leonidas and Duyme, Renaud and Papadopoulou, Elli and
+                   Moilanen, Katja and Steinhoff, Wilko and Priddy, Mike and Wilkinson, Mark D.},
+  year          = {2026},
+  eprint        = {2612.01957},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.DL},
+  doi           = {10.48550/arXiv.2612.01957},
+  url           = {https://arxiv.org/abs/2612.01957}
+}
+```
 
 ## Acknowledgements
 
