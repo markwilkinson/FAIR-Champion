@@ -1,7 +1,7 @@
 services:
 
   champion: 
-    image: markw/fair-champion:1.4.0
+    image: markw/fair-champion:1.4.1
     environment:
       # Required: fill in both for the FDP Index this deployment uses.
       # Left empty, Champion refuses to start and says what is missing.

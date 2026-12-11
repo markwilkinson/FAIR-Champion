@@ -2,6 +2,22 @@
 
 All notable changes to FAIR Champion are documented here.
 
+## [1.4.1] - 2026-12-11
+
+### Fixed
+- `GET /champion/tests/:testid` (JSON) returned the string
+  `"#<Champion::Test:0x…>"` instead of the test's details: `Champion::Test` had
+  no JSON form, so `to_json` fell back to the object's inspect string. It now
+  returns the same object the test list gives for each test (`identifier`,
+  `title`, `description`, `endpoint`, `openapi`, `dimension`, `objects`,
+  `domain`, `benchmark_or_metric`), via new `Champion::Test#to_h`/`#to_json`
+  that both routes share. An unregistered test name gives `404` with an
+  `error` message (it returned `null`). The existing spec passed despite the
+  bug, because the inspect string is itself valid JSON; it now checks the fields.
+
+Found by the live smoke tests after the switch to the Lean FDP Index; the
+project lead asked for it to be fixed.
+
 ## [1.4.0] - 2026-12-11
 
 Prepares Champion for the move from FDP-Index-Proxy and the reference FDP

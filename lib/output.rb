@@ -8,7 +8,7 @@ module Champion
     extend Forwardable
 
     def_delegators Champion::Output, :triplify
-    OUTPUT_VERSION = '1.4.0'.freeze
+    OUTPUT_VERSION = '1.4.1'.freeze
 
     FTR_CONTEXT = {
       '@context': {

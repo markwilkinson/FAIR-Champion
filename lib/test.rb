@@ -16,6 +16,20 @@ module Champion
       @domain = domain
       @benchmark_or_metric = benchmark_or_metric
     end
+
+    # The JSON form of a test, as served by GET /champion/tests/ and
+    # GET /champion/tests/:testid.
+    def to_h
+      { identifier: identifier, title: title, description: description, endpoint: endpoint,
+        openapi: openapi, dimension: dimension, objects: objects, domain: domain,
+        benchmark_or_metric: benchmark_or_metric }
+    end
+
+    # Without this, to_json fell back to the object's inspect string
+    # ("#<Champion::Test:0x…>").
+    def to_json(*args)
+      to_h.to_json(*args)
+    end
   end
 
   class TestResult

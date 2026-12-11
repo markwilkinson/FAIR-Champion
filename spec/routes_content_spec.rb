@@ -141,6 +141,24 @@ RSpec.describe 'Champion Routes' do
       expect { JSON.parse(last_response.body) }.not_to raise_error
     end
 
+    # It used to return the string "#<Champion::Test:0x…>" (still valid JSON,
+    # which is why the spec above never caught it).
+    it "returns the test's details as a JSON object" do
+      get '/champion/tests/test1', {}, { 'HTTP_ACCEPT' => 'application/json' }
+      body = JSON.parse(last_response.body)
+      expect(body).to be_a(Hash)
+      expect(body).to include('identifier' => 'test1', 'title' => 'Test 1', 'description' => 'A test')
+      expect(body.keys).to match_array(%w[identifier title description endpoint openapi dimension objects domain
+                                          benchmark_or_metric])
+    end
+
+    it 'returns 404 (not "null") for a test that is not registered' do
+      allow(Champion::Core.new).to receive(:get_tests).with(hash_including(testid: 'nope')).and_return([])
+      get '/champion/tests/nope', {}, { 'HTTP_ACCEPT' => 'application/json' }
+      expect(last_response.status).to eq(404)
+      expect(JSON.parse(last_response.body)['error']).to include('nope')
+    end
+
     # it 'returns JSON for application/ld+json' do
     #   get '/champion/tests/test1', {}, { 'HTTP_ACCEPT' => 'application/ld+json' }
     #   expect(last_response.status).to eq(200)
