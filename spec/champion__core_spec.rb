@@ -109,4 +109,62 @@ RSpec.describe Champion::Core do
       expect(values).to include('error')
     end
   end
+
+  # Test lookup: exact identifiers, one query (a fuzzy, per-test, whole-catalogue
+  # lookup returned e.g. fc_x_weak for fc_x and made large algorithms time out).
+  describe 'test lookup' do
+    let(:index_url) { 'https://tools.ostrails.eu/repositories/fdpindex-fdp' }
+    let(:base) { 'https://tests.ostrails.eu/tests/' }
+
+    def sparql_json(*ids)
+      { head: { vars: %w[identifier title description endpoint] },
+        results: { bindings: ids.map do |id|
+          { identifier: { type: 'literal', value: id }, title: { type: 'literal', value: "T #{id}" },
+            description: { type: 'literal', value: 'd' },
+            endpoint: { type: 'uri', value: id.sub('/tests/', '/tests/assess/test/') } }
+        end } }.to_json
+    end
+
+    def stub_index(*ids)
+      stub_request(:post, index_url)
+        .to_return(status: 200, body: sparql_json(*ids), headers: { 'Content-Type' => 'application/sparql-results+json' })
+    end
+
+    def sent_query(request)
+      URI.decode_www_form(request.body).to_h['query'].to_s
+    end
+
+    describe '#get_tests_by_identifiers' do
+      it 'asks for exactly the given identifiers, in a single query' do
+        stub_index("#{base}fc_metadata_includes_license")
+        tests = core.get_tests_by_identifiers(["#{base}fc_metadata_includes_license", 'https://w3id.org/FAIR_Tests/fc_metadata_includes_license'])
+
+        expect(tests.map(&:identifier)).to eq(["#{base}fc_metadata_includes_license"])
+        expect(a_request(:post, index_url).with do |req|
+          sent_query(req).include?(%(IN ("#{base}fc_metadata_includes_license", "https://w3id.org/FAIR_Tests/fc_metadata_includes_license")))
+        end).to have_been_made.once
+      end
+
+      it 'makes no query when there is nothing to look up' do
+        expect(core.get_tests_by_identifiers([' ', nil])).to eq([])
+        expect(a_request(:post, index_url)).not_to have_been_made
+      end
+
+      it 'escapes identifiers so a stray quote cannot break (or change) the query' do
+        stub_index
+        core.get_tests_by_identifiers(['https://example.org/a"b\\c'])
+        expect(a_request(:post, index_url).with { |req| sent_query(req).include?('"https://example.org/a\\"b\\\\c"') })
+          .to have_been_made.once
+      end
+    end
+
+    describe '#get_tests with a test name' do
+      it 'matches the name exactly, not as a substring (fc_x must not return fc_x_weak)' do
+        stub_index("#{base}fc_metadata_includes_license_weak", "#{base}fc_metadata_includes_license")
+        ids = core.get_tests(testid: "#{base}fc_metadata_includes_license").map(&:identifier)
+        expect(ids).to eq(["#{base}fc_metadata_includes_license"])
+        expect(core.get_tests(testid: 'fc_metadata_includes_license').map(&:identifier)).to eq(ids)
+      end
+    end
+  end
 end

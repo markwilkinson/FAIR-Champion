@@ -1,14 +1,15 @@
 services:
 
   champion: 
-    image: markw/fair-champion:1.3.1
+    image: markw/fair-champion:1.4.0
     environment:
       # Required: fill in both for the FDP Index this deployment uses.
       # Left empty, Champion refuses to start and says what is missing.
       #   FDP_INDEX_SPARQL  SPARQL endpoint of the FDP Index
       #                     (e.g. https://your-fdp-index.example.org/sparql)
-      #   FDP_INDEX_PROXY   FDP Index proxy registration URL
-      #                     (e.g. https://your-fdp-index-proxy.example.org/proxy)
+      #   FDP_INDEX_PROXY   URL that registrations are POSTed to: the FDP Index's own
+      #                     registration endpoint (e.g. https://your-fdp-index.example.org/
+      #                     for a Lean FDP Index) or an FDP-Index-Proxy
       - FDP_INDEX_SPARQL=
       - FDP_INDEX_PROXY=
       # Optional but recommended: this instance's public base URL, i.e. the

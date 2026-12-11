@@ -145,13 +145,48 @@ RSpec.describe Algorithm do
                                   RDF::Literal.new('Demonstration Algorithm')]).count).to eq(1)
       expect(algo.benchmarkguid).to eq('https://ostrails.github.io/sandbox/mockbenchmark1.ttl')
     end
+
+    # Each spreadsheet test must resolve to exactly its own registry entry: a
+    # near-namesake (…_weak) must never be picked, and either identifier form works.
+    context 'resolving the spreadsheet tests in the registry' do
+      def registry_test(id, endpoint)
+        Champion::Test.new(identifier: id, title: id, description: 'd', endpoint: endpoint)
+      end
+
+      it "picks each test's own entry, never a near-namesake, with one registry lookup" do
+        core = instance_double(Champion::Core)
+        allow(Champion::Core).to receive(:new).and_return(core)
+        allow(core).to receive(:get_tests_by_identifiers).and_return(
+          [registry_test('https://tests.ostrails.eu/tests/fc_metadata_includes_license_weak', 'https://x/weak'),
+           registry_test('https://tests.ostrails.eu/tests/fc_metadata_includes_license', 'https://x/right'),
+           registry_test('https://tests.ostrails.eu/tests/fc_metadata_authorization', 'https://x/auth')]
+        )
+        algo.gather_metadata
+        endpoints = algo.tests.to_h { |t| [t[:reference], t[:endpoint]] }
+        expect(endpoints).to eq('T1' => 'https://x/auth', 'T2' => 'https://x/right')
+        expect(core).to have_received(:get_tests_by_identifiers).once
+      end
+
+      it 'finds a test the registry lists under its w3id form' do
+        core = instance_double(Champion::Core)
+        allow(Champion::Core).to receive(:new).and_return(core)
+        allow(core).to receive(:get_tests_by_identifiers).and_return(
+          [registry_test('https://w3id.org/FAIR_Tests/fc_metadata_includes_license', 'https://x/right')]
+        )
+        algo.gather_metadata
+        expect(algo.tests.find { |t| t[:reference] == 'T2' }[:endpoint]).to eq('https://x/right')
+        expect(core).to have_received(:get_tests_by_identifiers)
+          .with(include('https://tests.ostrails.eu/tests/fc_metadata_includes_license',
+                        'https://w3id.org/FAIR_Tests/fc_metadata_includes_license'))
+      end
+    end
   end
 
   describe '#process_resultset' do
     let(:algo) { described_class.new(calculation_uri: calculation_uri, baseURI: base_uri, resultset: resultset) }
 
     before do
-      allow_any_instance_of(Champion::Core).to receive(:get_tests).and_return(
+      allow_any_instance_of(Champion::Core).to receive(:get_tests_by_identifiers).and_return(
         [
           Champion::Test.new(
             identifier: 'some_test',
@@ -187,7 +222,7 @@ RSpec.describe Algorithm do
     let(:algo) { described_class.new(calculation_uri: calculation_uri, baseURI: base_uri, resultset: resultset) }
 
     before do
-      allow_any_instance_of(Champion::Core).to receive(:get_tests).and_return(
+      allow_any_instance_of(Champion::Core).to receive(:get_tests_by_identifiers).and_return(
         [
           Champion::Test.new(
             identifier: 'some_test',
@@ -218,7 +253,7 @@ RSpec.describe Algorithm do
     let(:algo) { described_class.new(calculation_uri: calculation_uri, baseURI: base_uri, resultset: resultset) }
 
     before do
-      allow_any_instance_of(Champion::Core).to receive(:get_tests).and_return(
+      allow_any_instance_of(Champion::Core).to receive(:get_tests_by_identifiers).and_return(
         [
           Champion::Test.new(
             identifier: 'some_test',
@@ -271,7 +306,7 @@ RSpec.describe Algorithm do
     before do
       stub_request(:get, %r{https://docs\.google\.com/spreadsheets/d/.*})
         .to_return(status: 200, body: dirty_csv, headers: { 'Content-Type' => 'text/csv' })
-      allow_any_instance_of(Champion::Core).to receive(:get_tests).and_return(
+      allow_any_instance_of(Champion::Core).to receive(:get_tests_by_identifiers).and_return(
         [
           Champion::Test.new(
             identifier: 'some_test',

@@ -106,8 +106,12 @@ module Champion
           payload = JSON.parse(request.body.read)
           dcat = payload['test_turtle']
         end
+        if dcat.to_s.strip.empty?
+          render_error(400, "test_turtle (the URL of your test's DCAT record) is required")
+        end
         c = Champion::Core.new
-        @result = c.register_test(test_turtle: dcat)
+        @result = c.register_test(test_turtle: dcat) # FDPIndexRegistration::Result
+        status registration_status(@result)
 
         request.accept.each do |type|
           case type.to_s
@@ -116,7 +120,7 @@ module Champion
             halt erb :newtest_output, layout: :newtest_layout
           when 'text/json', 'application/json', 'application/ld+json'
             content_type :json
-            halt "{\"response\": \"#{@result}\"}"
+            halt @result.to_h.to_json
           end
         end
         error 406
@@ -417,9 +421,14 @@ module Champion
         warn "registering #{calculation_uri}"
         algorithm = Algorithm.new(calculation_uri: calculation_uri, guid: 'http://example.org/mock', # mock is replaced when object is finished
                                   baseURI: champion_base_url)
-        algorithm.register
-        sleep 10 # TODO: Replace with retry mechanism to poll FDP index for ingestion
-        redirect to("/champion/algorithms/#{algorithm.algorithm_id}/display"), 302
+        result = algorithm.register # waits for the FDP Index's verdict
+        display = "/champion/algorithms/#{algorithm.algorithm_id}/display"
+        redirect to(display), 302 if result.outcome == :accepted
+
+        # Warnings, a rejection, or no verdict yet: tell the person what happened.
+        status registration_status(result)
+        halt erb(:registration_result, layout: :algorithm_register_layout,
+                                       locals: { result: result, display_path: result.outcome == :rejected ? nil : display })
       end
 
       # Displays a specific algorithm’s metadata in HTML format.
@@ -657,6 +666,12 @@ module Champion
                  locals: { message: 'The server was unable to find that algorithm. This may be a temporary problem' })
       end
       Algorithm.new(calculation_uri: calculation_uri, guid: 'http://example.org/mock', baseURI: champion_base_url)
+    end
+
+    # HTTP status for a registration outcome: 200 accepted (with or without
+    # warnings), 422 rejected by the FDP Index, 202 not yet confirmed.
+    def registration_status(result)
+      { rejected: 422, unconfirmed: 202 }.fetch(result.outcome, 200)
     end
 
     # Public base URL of this Champion (the equivalent of <host>/champion):

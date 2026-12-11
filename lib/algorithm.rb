@@ -12,6 +12,7 @@ require 'dentaku'
 require_relative 'dcat_extractor'
 require_relative 'fdp_index'
 require_relative 'champion_http_client'
+require_relative 'fdp_index_registration'
 
 class JSON::Ext::Generator::State
   # monkey patch due to incompatibilities between linkeddata gem and json-ld
@@ -265,10 +266,14 @@ class Algorithm
     warn "\n\nTHE TEST DATA IS #{csv_data}\n\n"
 
     # Test referenes are part of the Algorithm DCAT
-    c = Champion::Core.new # needed for registry lookup
+    # Look every test up in ONE exact query (each in all its equivalent forms),
+    # preferring the form the spreadsheet itself uses.
+    testids = csv_data.map { |row| row['Test GUID'].to_s.strip }
+    forms = testids.to_h { |id| [id, self.class.equivalent_test_ids(id)] }
+    registry = Champion::Core.new.get_tests_by_identifiers(forms.values.flatten).to_h { |t| [t.identifier, t] }
     @tests = csv_data.map do |row|
       testid = row['Test GUID'].to_s.strip
-      registry_test = c.get_tests(testid: testid).first
+      registry_test = forms[testid].map { |form| registry[form] }.compact.first
       endpoint = registry_test&.endpoint
       title = registry_test&.title
       metric_url = registry_test&.benchmark_or_metric
@@ -401,16 +406,8 @@ class Algorithm
     warn "client url is #{algorithm_guid}"
     warn Configuration.fdp_index_proxy
 
-    response = Champion::HTTPClient.post(
-      Configuration.fdp_index_proxy,
-      json: { 'clientUrl' => algorithm_guid }, # this needs to respond with DCAT, so I use the proxy at algorithm_guid (set in initialize)
-      headers: { 'Accept' => 'application/json' }
-    )
-    unless response.status.success?
-      raise "Registering #{algorithm_guid} with the FDP Index proxy failed: #{response.status} #{response}"
-    end
-
-    response
+    # algorithm_guid resolves to this algorithm's DCAT record (served by Champion)
+    Champion::FDPIndexRegistration.register(algorithm_guid) # => FDPIndexRegistration::Result
   end
 
   def self.retrieve_by_id(algorithm_id:)

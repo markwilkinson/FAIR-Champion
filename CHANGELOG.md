@@ -2,6 +2,57 @@
 
 All notable changes to FAIR Champion are documented here.
 
+## [1.4.0] - 2026-12-11
+
+Prepares Champion for the move from FDP-Index-Proxy and the reference FDP
+Index to a Lean FDP Index, whose registration endpoint answers `204` at once and
+checks the record in the background.
+
+### Added
+- **Immediate registration feedback** (`Champion::FDPIndexRegistration`, new
+  `lib/fdp_index_registration.rb`). Registering a test or an algorithm now
+  waits for the FDP Index's verdict and shows it: accepted, accepted with
+  warnings (listed), rejected (with the Index's reason), or — only if the
+  Index has not finished within about 30 seconds — not yet confirmed. Works
+  with both kinds of `FDP_INDEX_PROXY`: a synchronous proxy (outcome in its
+  response, as before) and an asynchronous Index (`204`; Champion reads the
+  outcome back from its `GET /entries` and `GET /failures`, having noted the
+  Index's state beforehand so a failed re-registration of an existing entry is
+  never mistaken for success). An unreachable Index gives the existing `503`.
+  - `POST /champion/algorithms/new`: a clean acceptance still redirects to the
+    algorithm page; warnings, rejection or no verdict show a result page
+    (`200` / `422` / `202`). The old `sleep 10` guess is gone.
+  - `POST /champion/tests/new`: the page shows the verdict instead of "If you
+    see no errors above… (we will eventually provide more useful output
+    here… sorry!)"; JSON clients get `{outcome, message, warnings}` (valid
+    JSON — it was built by string interpolation) with a matching status;
+    an empty `test_turtle` is a `400`.
+
+### Fixed
+- **Test lookup when loading an algorithm** was fuzzy and slow: one query per
+  test, each over the whole test catalogue, keeping every test whose identifier
+  merely *contained* the name, then taking the first. Live, 3 of 215 tests have
+  a near-namesake (e.g. `fc_metadata_includes_license` /
+  `…_includes_license_weak`, which is in the project lead's exemplar algorithm);
+  the right one came first only by luck of result order. And 39-test
+  algorithms took 15–16 s to load — longer than a Lean FDP Index waits for a
+  record (15 s), so registering them would have failed. Now one exact query per
+  algorithm (`Champion::Core#get_tests_by_identifiers`, matching every
+  equivalent identifier form): those algorithms load in about a second, with
+  every test resolved, against both the old and the new Index.
+- `GET /champion/tests/:testid` matches the test name exactly (it also listed
+  `…_weak` for `…`).
+
+### Documentation
+- README: registration feedback; `FDP_INDEX_PROXY` may be an FDP Index's own
+  registration endpoint, not only a proxy. OpenAPI: the responses of
+  `POST /algorithms/new`.
+
+Decided by the project lead: users get the Index's verdict immediately
+("rather than a 'go check the index' message"). Found while preparing the
+Index switch: the Lean FDP Index lacked 6 tests (3 used by two algorithms) and
+all 17 algorithms; the 6 tests were registered on 2026-12-11.
+
 ## [1.3.1] - 2026-11-30
 
 ### Changed

@@ -32,13 +32,69 @@ RSpec.describe 'Champion Routes' do
     allow(Algorithm).to receive(:generate_assess_algorithm_openapi).with(hash_including(algorithmid: 'algo1')).and_return({ openapi: '3.0.0' })
     allow(Algorithm).to receive(:new).and_return(algorithm_mock)
     allow(Algorithm).to receive(:list).and_return([{identifier: "123", title: "mock", description: "desc"}])
-    allow(algorithm_mock).to receive(:register)
+    allow(algorithm_mock).to receive(:register).and_return(registration(:accepted, 'Registered with the FDP Index.'))
+    allow(algorithm_mock).to receive(:algorithm_id).and_return('d/algo1')
     allow(algorithm_mock).to receive(:algorithm_guid).and_return('algo1')
     allow(algorithm_mock).to receive(:gather_metadata).and_return(RDF::Graph.new)
     allow(algorithm_mock).to receive(:valid).and_return(true)
     allow(algorithm_mock).to receive(:process).and_return({ resultset: '{}' })
   end
   let(:algorithm_mock) { instance_double('Algorithm') }
+
+  def registration(outcome, message, warnings = [])
+    Champion::FDPIndexRegistration::Result.new(outcome: outcome, message: message, warnings: warnings)
+  end
+
+  # Registering a test or an algorithm: the person gets the FDP Index's verdict.
+  describe 'registration feedback' do
+    let(:sheet) { 'https://docs.google.com/spreadsheets/d/algo1' }
+
+    it 'goes straight to the algorithm page when the Index accepts it cleanly' do
+      post '/champion/algorithms/new', { calculation_uri: sheet }
+      expect(last_response.status).to eq(302)
+      expect(last_response.location).to end_with('/champion/algorithms/d/algo1/display')
+    end
+
+    it 'shows the reason when the Index rejects the algorithm (422, no link onward)' do
+      allow(algorithm_mock).to receive(:register)
+        .and_return(registration(:rejected, 'The FDP Index rejected X: registered URI is not described'))
+      post '/champion/algorithms/new', { calculation_uri: sheet }
+      expect(last_response.status).to eq(422)
+      expect(last_response.body).to include('Registration failed', 'registered URI is not described')
+      expect(last_response.body).not_to include('Continue to its page')
+    end
+
+    it "shows the Index's warnings, escaped, with a link onward" do
+      allow(algorithm_mock).to receive(:register)
+        .and_return(registration(:accepted_with_warning, 'Registered X, with 1 warning(s).', ['DataService <x> is dead']))
+      post '/champion/algorithms/new', { calculation_uri: sheet }
+      expect(last_response.status).to eq(200)
+      expect(last_response.body).to include('DataService &lt;x&gt; is dead') # escaped, not raw markup
+      expect(CGI.unescapeHTML(last_response.body)).to include('href="/champion/algorithms/d/algo1/display"')
+    end
+
+    it 'returns the outcome of a test registration as JSON, with a matching status' do
+      allow(Champion::Core.new).to receive(:register_test)
+        .and_return(registration(:rejected, 'The FDP Index rejected T: harvest was empty'))
+      post '/champion/tests/new', { test_turtle: 'https://example.org/t.ttl' }.to_json,
+           { 'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json' }
+      expect(last_response.status).to eq(422)
+      expect(JSON.parse(last_response.body)).to include('outcome' => 'rejected', 'message' => 'The FDP Index rejected T: harvest was empty')
+    end
+
+    it 'shows a successful test registration on the HTML page' do
+      allow(Champion::Core.new).to receive(:register_test)
+        .and_return(registration(:accepted, 'Registered https://example.org/t.ttl with the FDP Index.'))
+      post '/champion/tests/new', { test_turtle: 'https://example.org/t.ttl' }, { 'HTTP_ACCEPT' => 'text/html' }
+      expect(last_response.status).to eq(200)
+      expect(CGI.unescapeHTML(last_response.body)).to include('Registered https://example.org/t.ttl with the FDP Index.')
+    end
+
+    it 'asks for the record URL when none is given' do
+      post '/champion/tests/new', { test_turtle: '' }, { 'HTTP_ACCEPT' => 'text/html' }
+      expect(last_response.status).to eq(400)
+    end
+  end
 
 
   describe 'GET /champion/tests/' do

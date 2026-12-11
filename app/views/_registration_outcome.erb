@@ -1,0 +1,23 @@
+<%# Outcome of registering a record with the FDP Index (Champion::FDPIndexRegistration::Result).
+    locals: result, display_path (optional link to the registered thing) %>
+<% h = ->(text) { Rack::Utils.escape_html(text.to_s) } %>
+<% headings = { accepted: 'Registered', accepted_with_warning: 'Registered, with warnings',
+                rejected: 'Registration failed', unconfirmed: 'Registration not yet confirmed' } %>
+<% alert = { accepted: 'success', accepted_with_warning: 'warning', rejected: 'danger', unconfirmed: 'warning' } %>
+<h2><%= h.call(headings.fetch(result.outcome, result.outcome)) %></h2>
+<p class="alert alert-<%= alert.fetch(result.outcome, 'info') %>"><%= h.call(result.message) %></p>
+<% unless Array(result.warnings).empty? %>
+  <p>The FDP Index reported:</p>
+  <ul>
+    <% result.warnings.each do |warning| %>
+      <li><%= h.call(warning) %></li>
+    <% end %>
+  </ul>
+<% end %>
+<% if result.outcome == :rejected %>
+  <p>Please check that the URL returns the record directly (Turtle, without content negotiation)
+     and that it meets the FTR minimum requirements, then register it again.</p>
+<% end %>
+<% if defined?(display_path) && display_path %>
+  <p><a href="<%= h.call(display_path) %>">Continue to its page</a></p>
+<% end %>

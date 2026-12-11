@@ -140,7 +140,7 @@ An algorithm is defined entirely in a **Google Spreadsheet** — no code require
 Make sure the spreadsheet is **publicly readable** ("Anyone with the link can view"), then go to **"Register a new Benchmark Quality Assessment Algorithm"** (`/champion/algorithms/new`), paste the spreadsheet URL, and click **Register**.
 
 
-Champion extracts the metadata, registers the algorithm in the FDP Index (this takes a few seconds), and then shows the algorithm's display page. Your algorithm now appears in the algorithm list and in the assessment selection form, and can be executed by anyone.
+Champion extracts the metadata, registers the algorithm in the FDP Index and waits for the Index's verdict (usually a few seconds). If the Index accepts it, you go straight to the algorithm's display page; if it accepts it with warnings, or rejects it, Champion shows you what the Index reported (the warnings, or the reason for the rejection). Once accepted, your algorithm appears in the algorithm list and in the assessment selection form, and can be executed by anyone.
 
 
 ### Registering a new Metric Test
@@ -149,7 +149,7 @@ If you have built your own Metric Test (a web service that follows the OSTrails 
 
 Provide the **URL of your test's DCAT record** — the URL must return Turtle (TTL) directly, *without* requiring content negotiation. Click **Register Test**.
 
-Champion submits the record to the FDP Index; once ingested, your test appears in the test list alongside all the others, ready to be executed and referenced from algorithm spreadsheets.
+Champion submits the record to the FDP Index, waits for the Index's verdict, and shows it to you: accepted, accepted with warnings (listed), or rejected (with the Index's reason). Once accepted, your test appears in the test list alongside all the others, ready to be executed and referenced from algorithm spreadsheets.
 
 ---
 
@@ -239,7 +239,7 @@ All configuration is via environment variables (a `.env` file is honoured in dev
 | Variable | Purpose | Example |
 | --- | --- | --- |
 | `FDP_INDEX_SPARQL` | SPARQL endpoint of the FDP Index that tests and algorithms are read from | `https://your-fdp-index.example.org/sparql` |
-| `FDP_INDEX_PROXY` | FDP Index proxy URL that tests and algorithms are registered through | `https://your-fdp-index-proxy.example.org/proxy` |
+| `FDP_INDEX_PROXY` | URL that test and algorithm registrations are POSTed to: the FDP Index's own registration endpoint (e.g. a Lean FDP Index's root URL), or an FDP-Index-Proxy | `https://your-fdp-index.example.org/` |
 
 One optional, but recommended, variable:
 

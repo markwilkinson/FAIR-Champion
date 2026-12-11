@@ -93,7 +93,31 @@ paths:
                 - calculation_uri
       responses:
         '302':
-          description: Redirects to algorithm display page
+          description: Accepted by the FDP Index without warnings; redirects to the algorithm display page
+        '200':
+          description: Accepted by the FDP Index with warnings; a page lists them and links to the algorithm
+          content:
+            text/html:
+              schema:
+                type: string
+        '202':
+          description: >-
+            The FDP Index received the registration but had not finished checking it
+            within about 30 seconds; the page says so and links to the algorithm
+          content:
+            text/html:
+              schema:
+                type: string
+        '400':
+          description: Invalid calculation URI; must be a Google Spreadsheet URL
+        '422':
+          description: Rejected by the FDP Index; the page gives the Index's reason
+          content:
+            text/html:
+              schema:
+                type: string
+        '503':
+          $ref: '#/components/responses/DownstreamUnavailable'
   /algorithms/:
     get:
       summary: List all algorithms

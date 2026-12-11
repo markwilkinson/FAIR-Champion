@@ -9,6 +9,7 @@ require 'uri'
 require 'ftr_ruby'
 require_relative 'fdp_index'
 require_relative 'champion_http_client'
+require_relative 'fdp_index_registration'
 
 # The Champion module provides core functionality for executing assessments and tests
 # against digital objects using RDF, SPARQL, and external APIs.
@@ -339,9 +340,47 @@ module Champion
     #   tests.each { |test| puts test[:title] }
     def get_tests(testid: nil)
       warn 'IN GET TESTS'
-      testid = testid.to_s.gsub(%r{.*/}, '') # if we are sent the entire URI, then just take the identifier part at the end
+      results = Champion::FDPIndex.query(tests_query)
+      if testid
+        # A short name (e.g. from /champion/tests/fc_x) or a full URI: match the last
+        # path segment EXACTLY. A substring match also returned e.g. fc_x_weak.
+        name = short_test_name(testid)
+        # (to_a: RDF::Query::Solutions#select means "project variables", not "filter")
+        results = results.to_a.select { |res| short_test_name(res[:identifier]) == name }
+      end
+      build_tests(results)
+    end
 
-      testsquery = <<EOQ
+    # Exact lookup of specific tests by identifier, in ONE query. Used when an
+    # algorithm is loaded: a query per test (each over the whole catalogue) made
+    # large algorithms slow enough to time out, and matched names fuzzily.
+    #
+    # @param identifiers [Array<String>] exact identifiers to look up (callers pass
+    #   every equivalent form they want matched)
+    # @return [Array<Champion::Test>] the tests found (possibly fewer than asked for)
+    def get_tests_by_identifiers(identifiers)
+      wanted = identifiers.map { |id| id.to_s.strip }.reject(&:empty?).uniq
+      return [] if wanted.empty?
+
+      filter = "FILTER(STR(?identifier) IN (#{wanted.map { |id| sparql_string(id) }.join(', ')}))"
+      build_tests(Champion::FDPIndex.query(tests_query(filter)))
+    end
+
+    private
+
+    def short_test_name(identifier)
+      identifier.to_s.strip.sub(%r{/+\z}, '').sub(%r{.*/}, '')
+    end
+
+    # A SPARQL string literal for an arbitrary value (identifiers come from
+    # algorithm spreadsheets).
+    def sparql_string(value)
+      escaped = value.gsub('\\', '\\\\\\\\').gsub('"', '\\"').gsub("\n", '\\n').gsub("\r", '\\r')
+      "\"#{escaped}\""
+    end
+
+    def tests_query(filter = '')
+      <<EOQ
       PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
       PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
       PREFIX dct: <http://purl.org/dc/terms/>
@@ -360,13 +399,12 @@ module Champion
             OPTIONAL {?sub dpv:isApplicableFor ?objects }
             OPTIONAL {?sub ftr:applicationArea ?domain  }
             OPTIONAL {?sub sio:SIO_000233 ?benchmark_or_metric  }  # implementation of
+            #{filter}
       }
 EOQ
+    end
 
-      results = Champion::FDPIndex.query(testsquery)
-
-      results.select! { |res| res[:identifier].to_s =~ /#{testid}/ } if testid
-
+    def build_tests(results)
       tests_by_id = Hash.new do |h, k|
         h[k] = {
           title: nil,
@@ -412,6 +450,8 @@ EOQ
       end
     end
 
+    public
+
     def proxy_test(endpoint:, resource_identifier:)
       payload = {
         resource_identifier: resource_identifier.strip # or just 'xxxxx'
@@ -441,24 +481,15 @@ EOQ
       body # pass JSON back to caller for further processing
     end
 
+    # Registers a test's DCAT record with the FDP Index and reports the outcome.
+    # @param test_turtle [String] URL of the test's DCAT record
+    # @return [Champion::FDPIndexRegistration::Result]
+    # @raise [Champion::DownstreamServiceError] if the FDP Index cannot be reached
     def register_test(test_turtle:)
       warn "client url is #{test_turtle}"
-      begin
-        resp = Champion::HTTPClient.post(
-          Configuration.fdp_index_proxy,
-          json: { 'clientUrl' => test_turtle }, # this needs to respond with DCAT, so I use the proxy at algorithm_guid (set in initialize)
-          headers: { 'Accept' => 'application/json' }
-        )
-        unless resp.status.success?
-          warn "Test Registration failed with status: #{resp.code}"
-          warn "Error details: #{resp}"
-          return "Test Registration failed #{resp.status}.  Please make sure your turtle is returned from #{test_turtle} and is valid turtle"
-        end
-      rescue StandardError => e
-        warn "Test Registration Unexpected error: #{e.inspect}"
-        return "Test Registration failed #{e.message}.  Please make sure your turtle is returned from #{test_turtle} and is valid turtle"
-      end
-      resp.to_s
+      result = Champion::FDPIndexRegistration.register(test_turtle)
+      warn "Test registration #{result.outcome}: #{result.message}"
+      result
     end
   end
 end
