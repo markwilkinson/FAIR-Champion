@@ -236,6 +236,45 @@ RSpec.describe 'Champion Routes' do
     # end
   end
 
+  # Re-scoring an existing result set: every documented input shape must reach
+  # Algorithm.new as a JSON string with no guid (JSON {"resultset": …} without
+  # a guid used to crash on nil.strip).
+  describe 'POST /champion/assess/algorithm/:algorithmid (re-scoring a result set)' do
+    let(:rs) { '{"@context": "https://w3id.org/ftr/context", "@graph": []}' }
+    let(:json_headers) { { 'HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/json' } }
+
+    def expect_rescored_with(resultset)
+      expect(last_response.status).to eq(200)
+      expect(Algorithm).to have_received(:new).with(hash_including(guid: nil, resultset: resultset))
+    end
+
+    it 'accepts {"resultset": "<string>"} without a guid' do
+      post '/champion/assess/algorithm/algo1', { resultset: rs }.to_json, json_headers
+      expect_rescored_with(rs)
+    end
+
+    it 'accepts {"resultset": {…}} sent as a JSON object' do
+      post '/champion/assess/algorithm/algo1', { resultset: JSON.parse(rs) }.to_json, json_headers
+      expect_rescored_with(JSON.parse(rs).to_json)
+    end
+
+    it 'accepts the result set itself as the body (as the README documents)' do
+      post '/champion/assess/algorithm/algo1', rs, json_headers
+      expect_rescored_with(rs)
+    end
+
+    it 'accepts a file upload without a guid, even with an empty resultset field' do
+      file = Rack::Test::UploadedFile.new(StringIO.new(rs), 'application/ld+json', original_filename: 'rs.jsonld')
+      post '/champion/assess/algorithm/algo1', { resultset: '', file: file }, { 'HTTP_ACCEPT' => 'application/json' }
+      expect_rescored_with(rs)
+    end
+
+    it 'treats a blank guid and no result set as missing input (400)' do
+      post '/champion/assess/algorithm/algo1', { guid: '  ' }.to_json, json_headers
+      expect(last_response.status).to eq(400)
+    end
+  end
+
   describe 'POST /champion/assess/algorithm/:algorithmid' do
     let(:payload) { { guid: 'https://example.org/target/456' }.to_json }
 
@@ -322,6 +361,20 @@ RSpec.describe 'Champion Routes' do
       ENV.delete('CHAMPION_BASE_URL')
       get '/champion/algorithms/algo1', {}, { 'HTTP_ACCEPT' => 'text/turtle', 'HTTP_HOST' => 'champion.example.net' }
       expect(Algorithm).to have_received(:new).with(hash_including(baseURI: 'http://champion.example.net/champion'))
+    end
+  end
+
+  describe 'when the overall cap for a test server stays full' do
+    it 'answers a single-test request with 503 + Retry-After, not a 500' do
+      allow(Champion::Core.new).to receive(:proxy_test)
+        .and_raise(Champion::TestHostLimiter::Busy.new('tests.example.org', 4, 60))
+      post '/champion/test-execution-proxy',
+           { endpoint: 'https://tests.example.org/assess/test/x', resource_identifier: 'https://example.org/x' },
+           { 'HTTP_ACCEPT' => 'application/json' }
+      expect(last_response.status).to eq(503)
+      expect(last_response.headers['Retry-After']).to eq(Champion::ChampionApp::DOWNSTREAM_RETRY_AFTER_SECONDS.to_s)
+      body = JSON.parse(last_response.body)
+      expect(body).to include('error' => 'Test server busy', 'test_host' => 'tests.example.org')
     end
   end
 

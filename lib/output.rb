@@ -8,7 +8,7 @@ module Champion
     extend Forwardable
 
     def_delegators Champion::Output, :triplify
-    OUTPUT_VERSION = '1.4.1'.freeze
+    OUTPUT_VERSION = '1.5.0'.freeze
 
     FTR_CONTEXT = {
       '@context': {
@@ -200,16 +200,19 @@ module Champion
           next
         end
 
-        q = SPARQL.parse('select distinct ?s where {?s a <https://w3id.org/ftr#TestResult>}')
-        res = q.execute(g)
-        unless res&.first
+        # The ftr:TestResult node(s) of this output. A plain graph pattern, not
+        # SPARQL.parse/execute: the SPARQL parser is not thread-safe, and
+        # simultaneous assessments (one thread each) intermittently failed here
+        # with "'Prologue' operator not implemented" and similar errors.
+        result_node = g.query([nil, RDF.type, RDF::URI('https://w3id.org/ftr#TestResult')]).map(&:subject).uniq.first
+        unless result_node
           warn 'No ftr:TestResult node found in test output'
           add_error_stub(uniqueid: uniqueid, message: 'Test service returned a response with no ftr:TestResult node',
                          test: test, graph: graph)
           next
         end
 
-        testid = res.first[:s].to_s
+        testid = result_node.to_s
         triplify(uniqueid, RDF::Vocab::PROV.hadMember, testid, graph)
       end
     end

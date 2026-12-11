@@ -249,6 +249,18 @@ One optional, but recommended, variable:
 
 Algorithm identifiers include this base, so choose it once and keep it: changing it later gives the same algorithm a new identifier.
 
+### Load on test servers
+
+Each assessment runs at most `CHAMPION_PER_HOST_TEST_CONCURRENCY` (default 3) tests at once against any one test server, but several simultaneous assessments add up. Champion counts its calls in flight to each test server across all requests:
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `CHAMPION_TEST_LIMIT_MODE` | `log`: never wait or fail, only log the load. `enforce`: cap the calls in flight per test server. | `log` |
+| `CHAMPION_MAX_CONCURRENT_TESTS_PER_HOST` | The threshold: logged above it (`log`), never exceeded (`enforce`). | `4` |
+| `CHAMPION_TEST_SLOT_WAIT_SECONDS` | `enforce` only: how long a call waits for a free slot before that test is reported as an error (single-test requests get `503` with `Retry-After`). | `60` |
+
+In `log` mode Champion writes a line each time a test server reaches a new peak, or a call starts above the threshold, e.g. `[test-host-load] host=tests.ostrails.eu in_flight=6 threshold=4 peak=6 new_peak mode=log`. To see the load over time: `docker logs <champion container> 2>&1 | grep test-host-load`.
+
 Before 1.2.0 these were called `FDPINDEX_SPARQL` and `FDPINDEXPROXY` and fell back to the OSTrails servers when unset. Champion now stops at startup if it finds either old name, telling you the new one.
 
 ## Citing FAIR Champion

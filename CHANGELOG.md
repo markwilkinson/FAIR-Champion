@@ -2,6 +2,45 @@
 
 All notable changes to FAIR Champion are documented here.
 
+## [1.5.0] - 2026-12-11
+
+### Added
+- **Load tracking per test server** (`Champion::TestHostLimiter`, new
+  `lib/test_host_limiter.rb`). Every call Champion makes to a test server —
+  assessment runs, the single-test proxy, `harvest_only`, the metadata-file
+  upload — is counted per host, across all requests. The per-assessment cap
+  (`CHAMPION_PER_HOST_TEST_CONCURRENCY`, 3) only limits each run on its own,
+  so N simultaneous assessments mean up to 3N calls to one server.
+  - **Log-only by default** (`CHAMPION_TEST_LIMIT_MODE=log`): never waits or
+    fails; logs `[test-host-load] host=… in_flight=… threshold=… peak=…` when a
+    host reaches a new peak or a call starts above the threshold
+    (`CHAMPION_MAX_CONCURRENT_TESTS_PER_HOST`, default 4). To learn the real
+    load before deciding whether any cap is needed.
+  - `CHAMPION_TEST_LIMIT_MODE=enforce` caps calls per host instead; a call
+    waits up to `CHAMPION_TEST_SLOT_WAIT_SECONDS` (60) for a slot, then that
+    test is reported as an `error` (single-test requests get `503` with
+    `Retry-After`).
+
+### Fixed
+- **Simultaneous assessments could fail at random.** Building each result set
+  ran `SPARQL.parse`/`execute`, which is not thread-safe; Champion serves
+  requests on several threads, and with 8 assessments finishing at once most
+  rounds failed ("'Prologue' operator not implemented", corrupted solutions).
+  Now a plain RDF graph pattern (same meaning). New
+  `spec/output_concurrency_spec.rb` fails on the old code.
+- **Re-scoring a result set via JSON** crashed (`nil.strip`) when no `guid`
+  was sent, and the README's documented form (the result set itself as the
+  body) passed a parsed object where a string was needed. Now accepted:
+  `{"resultset": "<string>"}`, `{"resultset": {…}}`, the result set as the
+  body, and a file upload without a `guid` — also when the form's
+  `resultset` field is empty (it used to hide the uploaded file). A blank
+  `guid` counts as not given.
+
+Decided by the project lead: log the load rather than enforce a cap for now
+("exactly the right solution"), after he pointed out that a strict cap would
+turn overload into failures for every user. The thread-safety bug surfaced in
+the specs for the cap.
+
 ## [1.4.1] - 2026-12-11
 
 ### Fixed

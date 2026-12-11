@@ -4,7 +4,7 @@
 
 Gem::Specification.new do |spec|
   spec.name = 'fair-champion'
-  spec.version = '1.4.1'
+  spec.version = '1.5.0'
   spec.authors = ['Mark Wilkinson']
   spec.email = ['markw@illuminae.com']
 

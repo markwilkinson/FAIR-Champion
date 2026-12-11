@@ -1,7 +1,7 @@
 services:
 
   champion: 
-    image: markw/fair-champion:1.4.1
+    image: markw/fair-champion:1.5.0
     environment:
       # Required: fill in both for the FDP Index this deployment uses.
       # Left empty, Champion refuses to start and says what is missing.
@@ -17,6 +17,10 @@ services:
       # https://w3id.org/FAIR-Champion). It is part of every algorithm's
       # identifier, so keep it stable. Empty: the address requests arrive on.
       - CHAMPION_BASE_URL=
+      # Optional: Champion counts its simultaneous calls per test server and,
+      # by default, only logs the load ("[test-host-load]" lines); see README.
+      # - CHAMPION_TEST_LIMIT_MODE=log      # or "enforce" to cap
+      # - CHAMPION_MAX_CONCURRENT_TESTS_PER_HOST=4
     ports:
       - "8383:4567"
     logging:

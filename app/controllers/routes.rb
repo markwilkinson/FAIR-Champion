@@ -72,6 +72,21 @@ module Champion
         end
       end
 
+      # Champion's own overall cap on simultaneous calls to a test server
+      # (TestHostLimiter) stayed full: ask the client to come back later.
+      error Champion::TestHostLimiter::Busy do
+        busy = env['sinatra.error']
+        status 503
+        headers 'Retry-After' => DOWNSTREAM_RETRY_AFTER_SECONDS.to_s
+        if request.preferred_type('text/html', 'application/json', 'application/ld+json').to_s =~ /json/
+          content_type :json
+          { error: 'Test server busy', message: busy.message, test_host: busy.host }.to_json
+        else
+          content_type :html
+          erb :error, locals: { message: Rack::Utils.escape_html(busy.message) }
+        end
+      end
+
       # Redirects requests to the Champion API specification.
       # @return [void] Redirects to '/champion/championAPI.yaml' with a 307 status.
       # @example
@@ -300,10 +315,14 @@ module Champion
 
           begin
             # Any upstream status (including 4xx/5xx) is passed back to the caller as-is
-            response = Champion::HTTPClient.post(endpoint, form: { file: upload }, headers: headers)
+            response = Champion::TestHostLimiter.with_slot(endpoint) do # overall cap per test host
+              Champion::HTTPClient.post(endpoint, form: { file: upload }, headers: headers)
+            end
             raw_output = response.to_s
             raw_output = '{}' if raw_output.empty? && !response.status.success?
             status response.code
+          rescue Champion::TestHostLimiter::Busy
+            raise # answered with 503 + Retry-After by the error handler
           rescue StandardError => e
             halt 500, { error: "Failed to submit to remote API: #{e.message}" }.to_json
           end
@@ -569,20 +588,24 @@ module Champion
         request.body.rewind # resets the IO cursor to the beginning because it might be a path rewrite and already read
         if request.content_type == 'application/json'
           begin
-            body = request.body.read # to see it!
-            body = JSON.parse(body)
-            if body.is_a?(Hash) && (body['guid'] || body['resultset'])
-              guid = body['guid'].strip
+            raw = request.body.read
+            body = JSON.parse(raw)
+            if body.is_a?(Hash) && (body.key?('guid') || body.key?('resultset'))
+              # {"guid": ...} and/or {"resultset": ...}; either may be absent
+              guid = blank_to_nil(body['guid'])
               resultset = body['resultset']
+              resultset = resultset.to_json if resultset.is_a?(Hash) || resultset.is_a?(Array) # sent as JSON, not a string
+              resultset = nil if resultset.to_s.strip.empty?
             else
-              resultset = body
+              resultset = raw # the result set itself as the body (as the README documents)
             end
           rescue JSON::ParserError => e
-            render_error(400, "Invalid JSON algo post #{body}: #{e.message}")
+            render_error(400, "Invalid JSON algo post #{raw}: #{e.message}")
           end
         else
-          guid = params[:guid].strip
-          resultset = params[:resultset]
+          guid = blank_to_nil(params[:guid])
+          # an empty form field must not hide an uploaded file (`||=` below)
+          resultset = params[:resultset].to_s.strip.empty? ? nil : params[:resultset]
           if params[:file] && !params[:file].empty? && params[:file][:tempfile]
             begin
               resultset ||= params[:file][:tempfile].read
@@ -656,6 +679,12 @@ module Champion
                  locals: { message: 'The server was unable to find that algorithm. This may be a temporary problem' })
       end
       Algorithm.new(calculation_uri: calculation_uri, guid: 'http://example.org/mock', baseURI: champion_base_url)
+    end
+
+    # A stripped string, or nil when absent or blank (so "" means "not given").
+    def blank_to_nil(value)
+      text = value.to_s.strip
+      text.empty? ? nil : text
     end
 
     # HTTP status for a registration outcome: 200 accepted (with or without

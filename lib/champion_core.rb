@@ -10,6 +10,7 @@ require 'ftr_ruby'
 require_relative 'fdp_index'
 require_relative 'champion_http_client'
 require_relative 'fdp_index_registration'
+require_relative 'test_host_limiter'
 
 # The Champion module provides core functionality for executing assessments and tests
 # against digital objects using RDF, SPARQL, and external APIs.
@@ -307,11 +308,15 @@ module Champion
     #   puts result
     def run_test(testapi:, guid:)
       begin
-        result = Champion::HTTPClient.post(
-          testapi,
-          json: { 'resource_identifier' => guid },
-          headers: { 'Accept' => 'application/json' }
-        )
+        # Overall cap per test host (TestHostLimiter); Busy is reported below
+        # like any other failure, so this test becomes an `error` result.
+        result = Champion::TestHostLimiter.with_slot(testapi) do
+          Champion::HTTPClient.post(
+            testapi,
+            json: { 'resource_identifier' => guid },
+            headers: { 'Accept' => 'application/json' }
+          )
+        end
         unless result.status.success?
           warn "Test Execution failed with status: #{result.code}"
           warn "Error details: #{result}"
@@ -463,7 +468,9 @@ EOQ
       }
 
       begin
-        response = Champion::HTTPClient.post(endpoint, json: payload, headers: headers)
+        response = Champion::TestHostLimiter.with_slot(endpoint) do # overall cap per test host
+          Champion::HTTPClient.post(endpoint, json: payload, headers: headers)
+        end
         body = response.to_s # usually JSON-LD or assessment result
         if response.status.success?
           warn "Success! Status: #{response.code}"
@@ -473,6 +480,8 @@ EOQ
           warn 'Error details:'
         end
         warn body
+      rescue Champion::TestHostLimiter::Busy
+        raise # the routes answer 503 + Retry-After for this
       rescue StandardError => e
         # Transport failure: no body to pass on; the caller's parser reports it.
         warn "Test Execution Unexpected error: #{e.message}"
